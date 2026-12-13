@@ -70,6 +70,12 @@ ul.list li.rq{align-items:flex-start}
 .tg{display:inline-block;font-family:var(--sans);font-size:11px;font-weight:700;padding:0 8px;border-radius:99px;background:rgba(217,178,95,.22);color:var(--gold-l);margin-right:6px;vertical-align:1px;line-height:1.7}
 .tg.off{background:rgba(255,255,255,.16);color:#ddd}.tg.memo{background:rgba(232,84,107,.3);color:#ffd0d8}
 ul.list li.hid .m,ul.list li.hid .th{opacity:.45}
+ul.list li.sg{padding:9px 0;gap:10px}
+ul.list li.sg .t{font-size:14.5px;line-height:1.5}
+ul.list li.sg .tgs{margin-bottom:2px}
+ul.list li.sg .acts{flex-wrap:nowrap;gap:6px}
+ul.list li.sg .acts .btn{height:32px;min-width:56px;padding:0 10px;font-size:12.5px;letter-spacing:.02em;box-shadow:none;border-radius:6px;border-color:rgba(217,178,95,.55);white-space:nowrap}
+ul.list li.sg .acts .btn:active{transform:none;opacity:.7}
 ul.list li.stk{flex-direction:column;align-items:stretch;gap:12px;padding:16px 0}
 .stk .acts{flex-wrap:nowrap;justify-content:stretch;gap:8px}
 .stk .acts .btn{flex:1 1 0;min-width:0;padding:0 6px;height:42px;font-size:13.5px;letter-spacing:.02em}
@@ -673,8 +679,8 @@ function drawSongs(){
   $('songN').textContent=L.length?'（'+(rows.length<L.length?rows.length+' / ':'')+L.length+'曲'+(nh?'・うち隠し中'+nh+'曲':'')+'）':'';
   $('songList').innerHTML=rows.length?rows.slice(0,200).map(function(r){var s=r[0],hd=isHid('songs',songFk(s));
     var mk=(s.marks||[]).map(function(k){return '<span class="tg">'+esc(UT_MK[k])+'</span>';}).join('');
-    var gsel=ut?'<div class="s" style="margin-top:4px">'+esc((s.genres&&s.genres.length?s.genres:[s.genre]).filter(Boolean).join(' / '))+'</div>':'<select class="gSel" data-i="'+r[1]+'" aria-label="ジャンル" style="height:38px;font-size:14px;margin-top:6px">'+genreOpts(s.genre||'','ジャンルなし')+'</select>';
-    return '<li class="stk '+(hd?'hid':'')+'"><div class="m"><span class="tgs">'+(hd?'<span class="tg hide">隠し中</span>':'')+mk+'</span><div class="t">'+esc(s.title)+'</div><div class="s">'+esc(s.artist||'')+'</div>'+gsel+'</div><div class="acts"><button class="btn sub" data-hide="'+r[1]+'">'+(hd?'出す':'隠す')+'</button>'+(ut?'':'<button class="btn sub" data-del="'+r[1]+'">消す</button>')+'</div></li>';}).join('')+(rows.length>200?'<li class="empty">先頭200曲のみ表示しています。探すときは上の絞り込みをご利用ください</li>':''):'<li class="empty">'+(L.length?'条件に合う曲がありません':'まだ曲がありません')+'</li>';
+    var gj=(s.genres&&s.genres.length?s.genres:[s.genre]).filter(Boolean).join(' / ');var gsel=ut?'':'<select class="gSel" data-i="'+r[1]+'" aria-label="ジャンル" style="height:38px;font-size:14px;margin-top:6px">'+genreOpts(s.genre||'','ジャンルなし')+'</select>';
+    return '<li class="sg '+(hd?'hid':'')+'"><div class="m"><span class="tgs">'+(hd?'<span class="tg hide">隠し中</span>':'')+mk+'</span><div class="t">'+esc(s.title)+'</div><div class="s">'+esc(s.artist||'')+(ut&&gj?(s.artist?'　·　':'')+esc(gj):'')+'</div>'+gsel+'</div><div class="acts"><button class="btn sub" data-hide="'+r[1]+'">'+(hd?'出す':'隠す')+'</button>'+(ut?'':'<button class="btn sub" data-del="'+r[1]+'">消す</button>')+'</div></li>';}).join('')+(rows.length>200?'<li class="empty">先頭200曲のみ表示しています。探すときは上の絞り込みをご利用ください</li>':''):'<li class="empty">'+(L.length?'条件に合う曲がありません':'まだ曲がありません')+'</li>';
 }
 function saveSongs(msgEl){return guard(rpc('ante_save_songs',{p_items:S.songs}),msgEl||$('bMsg')).then(load);}
 /* 追加: いまのリストの後ろに足す（同じ曲名+アーティストは足さない） */
