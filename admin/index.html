@@ -252,7 +252,11 @@ input,select{height:56px}
 
   <!-- 歌える曲 -->
   <section class="tab" id="tab-song">
-    <div class="card">
+    <div class="card" id="utNote" hidden>
+      <h2>歌える曲はUTAEMOで管理中です</h2>
+      <p class="hint">この下のリストは、UTAEMOで「HPに反映する」を押した曲です（公開サイトと同じ内容）。曲の追加・削除・ジャンルの変更はUTAEMOで行ってください。ここでは「隠す／出す」だけできます。</p>
+    </div>
+    <div class="card" id="addCard1">
       <h2>1曲ずつ追加</h2>
       <input id="oneTitle" maxlength="120" autocomplete="off" placeholder="曲名（必須）　例）神っぽいな">
       <input id="oneArtist" maxlength="80" autocomplete="off" placeholder="アーティスト（なくてもOK）" style="margin-top:8px">
@@ -262,7 +266,7 @@ input,select{height:56px}
       <p class="hint">追加後もジャンルは残るので、同じジャンルの曲を続けて足せます。</p>
       <p class="msg" id="oneMsg" role="status"></p>
     </div>
-    <div class="card">
+    <div class="card" id="addCard2">
       <h2>まとめて追加（たくさん足したいとき）</h2>
       <p class="hint">1行に1曲ずつ入力してください。「曲名 / アーティスト」の形で書くと、アーティストも分かれます。「【ボカロ】」のように書いた行は、その下の曲のジャンルになります。Excelやスプレッドシートからコピーして貼り付けることもできます。</p>
       <textarea id="bulk" placeholder="【ボカロ】&#10;神っぽいな / ピノキオピー&#10;【アニソン】&#10;アイドル / YOASOBI"></textarea>
@@ -423,7 +427,7 @@ input,select{height:56px}
 var SB='https://uglxilcwbgqoofnzngux.supabase.co/rest/v1/rpc/', KEY='sb_publishable_R83zSq90hslRd5jl04sIPg_hZlLxfRC';
 var $=function(id){return document.getElementById(id);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
-var S={sch:[],songs:[],reqs:[],posts:[],news:[],open:true};
+var S={sch:[],songs:[],ut:null,reqs:[],posts:[],news:[],open:true};
 function getPass(){try{return localStorage.getItem('ante_admin_pass')||'';}catch(e){return '';}}
 function setPass(v){try{localStorage.setItem('ante_admin_pass',v);}catch(e){}}
 function say(el,t,cls){el.textContent=t||'';el.className='msg'+(cls?' '+cls:'');}
@@ -433,9 +437,30 @@ function rpc(fn,body){
   return fetch(SB+fn,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})
    .then(function(r){return r.json().catch(function(){return null;}).then(function(d){if(!r.ok)throw new Error((d&&d.message)||'server');return d;});});
 }
+/* UTAEMO連携中は、公開サイトと同じくUTAEMOの曲リストが「いま載っている曲」になる */
+var UT_FEED='https://utaeru-api.manabit.workers.dev/api/hp/ante-hp/songs',UT_MK={signature:'⭐ おはこ',favorite:'❤️ お気に入り',learning:'🔰 練習中'};
+function utLoad(){
+  var ctl=window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},8000):0;
+  return fetch(UT_FEED,{cache:'no-cache',credentials:'omit',signal:ctl?ctl.signal:undefined}).then(function(r){
+    clearTimeout(tm);
+    if(r.status===404)return null;
+    if(!r.ok)throw new Error('feed');
+    return r.json();
+  }).then(function(j){
+    if(!j||j.schemaVersion!==1||!Array.isArray(j.songs))return null;
+    return j.songs.filter(function(x){return x&&typeof x.t==='string'&&x.t;}).map(function(x){
+      var g=Array.isArray(x.genres)?x.genres.filter(function(v){return typeof v==='string'&&v;}):[];
+      var mk=Array.isArray(x.m)?Object.keys(UT_MK).filter(function(k){return x.m.indexOf(k)>=0;}):[];
+      return {title:x.t,artist:typeof x.a==='string'?x.a:'',genre:g[0]||'',genres:g,marks:mk};
+    });
+  }).catch(function(){clearTimeout(tm);return undefined;});
+}
+function curSongs(){return S.ut||S.songs;}
 function load(){
-  return rpc('ante_admin_get').then(function(d){
+  return Promise.all([rpc('ante_admin_get'),utLoad()]).then(function(r){
+    var d=r[0];
     S.sch=d.schedule||[];S.songs=d.songs||[];S.reqs=d.requests||[];S.posts=d.posts||[];S.news=d.news||[];S.open=d.request_open!==false;
+    if(r[1]!==undefined)S.ut=r[1];
     $('gate').hidden=true;$('app').hidden=false;drawAll();
   });
 }
@@ -471,7 +496,7 @@ function drawTiles(){
   var t=new Date(),k=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2);
   var up=S.sch.filter(function(s){return s.date>=k&&s.tag!=='memo';}).length;
   $('tlSch').textContent=up?'これからの予定 '+up+'件':'予定なし';
-  $('tlSong').textContent=S.songs.length+'曲';
+  $('tlSong').textContent=curSongs().length+'曲';
   $('tlCover').textContent=S.covers.length?S.covers.length+'本':'';
   $('tlNews').textContent=S.news.length?S.news.length+'件':'';
   $('tlReq').textContent=S.reqs.filter(function(r){return !r.done;}).length?'歌ってない曲あり':'';
@@ -616,7 +641,7 @@ function saveSchW(){return guard(rpc('ante_save_schedule',{p_items:S.sch}),$('wM
 
 /* ---- 歌える曲 ---- */
 var GENRES=['ボカロ','アイドル','J-POP','アニソン','洋楽','演歌','その他'];
-function genreOpts(cur,blank){var gs=GENRES.slice();S.songs.forEach(function(s){if(s.genre&&gs.indexOf(s.genre)<0)gs.push(s.genre);});if(cur&&gs.indexOf(cur)<0)gs.push(cur);
+function genreOpts(cur,blank){var gs=GENRES.slice();curSongs().forEach(function(s){(s.genres&&s.genres.length?s.genres:[s.genre]).forEach(function(x){if(x&&gs.indexOf(x)<0)gs.push(x);});});if(cur&&gs.indexOf(cur)<0)gs.push(cur);
   return '<option value="">'+blank+'</option>'+gs.map(function(g){return '<option'+(g===cur?' selected':'')+'>'+esc(g)+'</option>';}).join('');}
 function songKey(s){return (String(s.title||'')+'\u0001'+String(s.artist||'')).replace(/[\s\u3000]/g,'').toLowerCase();}
 function songNorm(x){return String(x||'').normalize('NFKC').toLowerCase().replace(/[\s\u3000]/g,'').replace(/[ァ-ヶ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60);});}
@@ -637,14 +662,19 @@ function drawOneChips(){var v=$('oneGenre').value,o=[].slice.call($('oneGenre').
   $('oneChips').innerHTML=o.map(function(x){return '<button type="button" class="'+(x.value===v?'on':'')+'" data-g="'+esc(x.value)+'">'+esc(x.value||'指定なし')+'</button>';}).join('');}
 $('oneChips').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;$('oneGenre').value=b.dataset.g;drawOneChips();});
 function drawSongs(){
+  var L=curSongs(),ut=!!S.ut;
   var q=songNorm($('songQ').value),g=$('songG').value,keep=$('oneGenre').value;
   $('oneGenre').innerHTML=genreOpts(keep,'ジャンル（選ばなくてもOK）');
   drawOneChips();
   var gcur=g;$('songG').innerHTML=genreOpts(gcur,'すべてのジャンル');
-  var rows=[];S.songs.forEach(function(s,i){if((!g||s.genre===g)&&(!q||songNorm((s.title||'')+' '+(s.artist||'')).indexOf(q)>=0))rows.push([s,i]);});
-  var nh=S.songs.filter(function(s){return isHid('songs',songFk(s));}).length;
-  $('songN').textContent=S.songs.length?'（'+(rows.length<S.songs.length?rows.length+' / ':'')+S.songs.length+'曲'+(nh?'・うち隠し中'+nh+'曲':'')+'）':'';
-  $('songList').innerHTML=rows.length?rows.slice(0,200).map(function(r){var s=r[0],hd=isHid('songs',songFk(s));return '<li class="stk '+(hd?'hid':'')+'"><div class="m"><span class="tgs">'+(hd?'<span class="tg hide">隠し中</span>':'')+'</span><div class="t">'+esc(s.title)+'</div><div class="s">'+esc(s.artist||'')+'</div><select class="gSel" data-i="'+r[1]+'" aria-label="ジャンル" style="height:38px;font-size:14px;margin-top:6px">'+genreOpts(s.genre||'','ジャンルなし')+'</select></div><div class="acts"><button class="btn sub" data-hide="'+r[1]+'">'+(hd?'出す':'隠す')+'</button><button class="btn sub" data-del="'+r[1]+'">消す</button></div></li>';}).join('')+(rows.length>200?'<li class="empty">先頭200曲のみ表示しています。探すときは上の絞り込みをご利用ください</li>':''):'<li class="empty">'+(S.songs.length?'条件に合う曲がありません':'まだ曲がありません')+'</li>';
+  $('addCard1').hidden=ut;$('addCard2').hidden=ut;$('utNote').hidden=!ut;
+  var rows=[];L.forEach(function(s,i){var gm=!g||s.genre===g||(s.genres&&s.genres.indexOf(g)>=0);if(gm&&(!q||songNorm((s.title||'')+' '+(s.artist||'')).indexOf(q)>=0))rows.push([s,i]);});
+  var nh=L.filter(function(s){return isHid('songs',songFk(s));}).length;
+  $('songN').textContent=L.length?'（'+(rows.length<L.length?rows.length+' / ':'')+L.length+'曲'+(nh?'・うち隠し中'+nh+'曲':'')+'）':'';
+  $('songList').innerHTML=rows.length?rows.slice(0,200).map(function(r){var s=r[0],hd=isHid('songs',songFk(s));
+    var mk=(s.marks||[]).map(function(k){return '<span class="tg">'+esc(UT_MK[k])+'</span>';}).join('');
+    var gsel=ut?'<div class="s" style="margin-top:4px">'+esc((s.genres&&s.genres.length?s.genres:[s.genre]).filter(Boolean).join(' / '))+'</div>':'<select class="gSel" data-i="'+r[1]+'" aria-label="ジャンル" style="height:38px;font-size:14px;margin-top:6px">'+genreOpts(s.genre||'','ジャンルなし')+'</select>';
+    return '<li class="stk '+(hd?'hid':'')+'"><div class="m"><span class="tgs">'+(hd?'<span class="tg hide">隠し中</span>':'')+mk+'</span><div class="t">'+esc(s.title)+'</div><div class="s">'+esc(s.artist||'')+'</div>'+gsel+'</div><div class="acts"><button class="btn sub" data-hide="'+r[1]+'">'+(hd?'出す':'隠す')+'</button>'+(ut?'':'<button class="btn sub" data-del="'+r[1]+'">消す</button>')+'</div></li>';}).join('')+(rows.length>200?'<li class="empty">先頭200曲のみ表示しています。探すときは上の絞り込みをご利用ください</li>':''):'<li class="empty">'+(L.length?'条件に合う曲がありません':'まだ曲がありません')+'</li>';
 }
 function saveSongs(msgEl){return guard(rpc('ante_save_songs',{p_items:S.songs}),msgEl||$('bMsg')).then(load);}
 /* 追加: いまのリストの後ろに足す（同じ曲名+アーティストは足さない） */
@@ -675,7 +705,7 @@ $('bReplace').onclick=function(){
   var before=S.songs.slice();S.songs=p;say($('bMsg'),'更新中…');
   saveSongs($('bMsg')).then(function(){say($('bMsg'),'リストを入れ替えました','ok');$('bulk').value='';$('bPreview').textContent='';}).catch(function(){S.songs=before;drawSongs();});
 };
-$('songList').addEventListener('click',function(e){var h=e.target.closest('[data-hide]');if(h){toggleHide('songs',songFk(S.songs[+h.dataset.hide]),$('songMsg'),drawSongs);return;}var b=e.target.closest('[data-del]');if(!b)return;var i=+b.dataset.del,rm=S.songs.splice(i,1);saveSongs().catch(function(){S.songs.splice(i,0,rm[0]);drawSongs();});});
+$('songList').addEventListener('click',function(e){var h=e.target.closest('[data-hide]');if(h){toggleHide('songs',songFk(curSongs()[+h.dataset.hide]),$('songMsg'),drawSongs);return;}var b=e.target.closest('[data-del]');if(!b)return;var i=+b.dataset.del,rm=S.songs.splice(i,1);saveSongs().catch(function(){S.songs.splice(i,0,rm[0]);drawSongs();});});
 $('songList').addEventListener('change',function(e){var s=e.target.closest('.gSel');if(!s)return;var i=+s.dataset.i,old=S.songs[i].genre||'';S.songs[i].genre=s.value;saveSongs().catch(function(){S.songs[i].genre=old;drawSongs();});});
 $('songQ').addEventListener('input',drawSongs);
 $('songG').addEventListener('change',drawSongs);
